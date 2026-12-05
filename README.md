@@ -9,7 +9,7 @@ Dois projetos no mesmo repositório:
 
 ## Radar no navegador (`web/index.html`)
 
-Descarrega o ficheiro e abre-o com duplo clique. Inclui:
+Abre em **https://guilourenco0708.github.io/arbitragem-cripto-bot/**, ou descarrega o ficheiro e abre-o com duplo clique. Inclui:
 
 - escada de preços e matriz de todas as rotas compra × venda
 - arbitragem triangular na Binance, com os ciclos descobertos automaticamente
