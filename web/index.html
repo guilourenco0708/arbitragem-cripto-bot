@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Radar de arbitragem</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700;800&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: mesa de operações à noite — calma, precisa, os números falam primeiro.
+   IDEA: um radar: a escada de preços mostra onde comprar e vender, a matriz mostra todas as rotas, o "cérebro" explica cada decisão.
+   PICTURE: escada de preços por exchange com seta da melhor rota + matriz de calor compra×venda.
+   COLOUR and TYPE: tinta noturna #070d1f, painéis #0e1833, magenta #ff2e7e para oportunidade, menta #2ee6a6 para lucro, azul #4c8dff para bids; Red Hat Display + Text.
+   LAYOUT: cabeçalho com estado e números-chave; radar + cérebro lado a lado; depois tabelas largas, carteira e histórico. */
+:root{color-scheme:dark;--bg:#070d1f;--bg2:#0a1330;--panel:#0e1833;--panel2:#13204a;--line:#1d2a55;--ink:#e8edfb;--mute:#8b97b8;--acc:#ff2e7e;--bid:#4c8dff;--win:#2ee6a6;--warn:#ffb547;--r:14px}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:radial-gradient(1200px 600px at 85% -10%,#1a2c6b55,transparent 60%),radial-gradient(900px 500px at -10% 10%,#ff2e7e14,transparent 60%),var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+h1,h2,.big{font-family:"Red Hat Display",system-ui,sans-serif;margin:0}
+h1{font-size:clamp(28px,3.4vw,40px);line-height:1.05;font-weight:800;text-wrap:balance}
+h2{font-size:20px;font-weight:700}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,14px)}
+header{padding:28px 0 8px}
+.brand{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.logo{width:44px;height:44px;flex:none}
+.sub{color:var(--mute);margin:6px 0 0;max-width:70ch}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:7px;font-size:13px;background:var(--panel);border:1px solid var(--line);padding:5px 11px;border-radius:99px;white-space:nowrap}
+.chip i{width:8px;height:8px;border-radius:50%;background:#5b6688}.chip.ok i{background:var(--win);box-shadow:0 0 8px var(--win)}.chip.down i{background:var(--acc)}
+.chip.mode{border-color:#ff2e7e66;color:#ffc2d8}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:20px 0 24px}
+.kpi{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;position:relative;overflow:hidden}
+.kpi span{display:block;font-size:13px;color:var(--mute)}.kpi small{display:block;font-size:13px;color:var(--mute);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.big{font-size:clamp(24px,2.6vw,30px);font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
+.kpi svg{position:absolute;right:0;bottom:0;width:55%;height:46px;opacity:.9}
+.win{color:var(--win)}.loss{color:var(--acc)}.acc{color:var(--acc)}.warn{color:var(--warn)}
+.grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:16px;align-items:start}
+.col{display:grid;gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:18px}
+.head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:12px}
+section{margin-bottom:16px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+button{font:inherit;font-size:15px;min-height:44px;padding:0 15px;border-radius:10px;border:1px solid var(--line);background:var(--bg2);color:var(--ink);cursor:pointer;transition:background .15s,border-color .15s}
+button:hover{border-color:#34488a}
+button.on{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.verdict{font-size:17px;margin:14px 0 6px;min-height:52px}.verdict b{color:var(--acc)}.verdict em{font-style:normal;color:var(--win);font-weight:700}
+.fig{position:relative;min-height:260px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:16px;font-size:13px;color:var(--mute)}.legend b{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.matrix{display:grid;gap:4px;margin-top:16px;font-size:13px}
+.matrix div{padding:8px 4px;border-radius:8px;text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.matrix .h{color:var(--mute);background:none}
+.brain{max-height:356px;overflow-y:auto;display:grid;gap:8px;padding-right:4px}
+.ev{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;padding:10px 12px;border-radius:10px;background:var(--bg2);border-left:3px solid var(--line);font-size:14px}
+.ev time{color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums}
+.ev .k{font-size:12px;font-weight:700;padding:1px 8px;border-radius:99px;justify-self:start;background:var(--line)}
+.ev p{grid-column:1/-1;margin:0}
+.ev.exec{border-left-color:var(--win)}.ev.exec .k{background:#2ee6a622;color:var(--win)}
+.ev.skip{border-left-color:#5b6688}.ev.warn{border-left-color:var(--warn)}.ev.warn .k{background:#ffb54722;color:var(--warn)}
+.ev.loss{border-left-color:var(--acc)}.ev.loss .k{background:#ff2e7e22;color:var(--acc)}
+.presets{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:6px}
+.set{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;margin:12px 0}
+.set output{font-weight:700;font-variant-numeric:tabular-nums}
+.set input{grid-column:1/-1}
+input[type=range]{width:100%;accent-color:var(--acc);height:28px}
+input[type=number]{font:inherit;font-size:16px;width:100%;min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg2);color:var(--ink);text-align:right}
+.switch{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer;font-weight:700}
+.switch input{width:22px;height:22px;accent-color:var(--acc);flex:none}
+.note{font-size:13px;color:var(--mute);margin:6px 0 0}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-weight:500;color:var(--mute);font-size:13px;border-bottom:1px solid var(--line);padding:8px 6px;white-space:nowrap}
+td{padding:9px 6px;border-bottom:1px solid #16224a;vertical-align:middle}
+td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+tr.hot td{background:#ff2e7e12}
+td svg.spark{width:140px;height:30px;display:block}
+.tag{font-size:12px;padding:2px 8px;border-radius:99px;background:#ffb54722;color:var(--warn);white-space:nowrap}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,470px),1fr));gap:16px}
+.pnl{position:relative;height:130px;margin-bottom:8px}.pnl>svg{position:absolute;inset:0;width:100%;height:100%}
+.empty{color:var(--mute);padding:14px 6px}
+.fees{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:4px 20px}
+.fee{display:grid;grid-template-columns:1fr 100px;gap:10px;align-items:center;font-size:14px;color:var(--mute)}
+.scroll{overflow-x:auto}
+details summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+details p{color:#c3cbe3;max-width:75ch}
+.toasts{position:fixed;right:16px;bottom:16px;display:grid;gap:8px;z-index:9;width:min(360px,calc(100vw - 32px))}
+.toast{background:var(--panel2);border:1px solid var(--line);border-left:4px solid var(--win);border-radius:12px;padding:12px 14px;box-shadow:0 12px 30px #0008;font-size:14px}
+.toast.bad{border-left-color:var(--acc)}
+footer{color:var(--mute);font-size:13px;padding:8px 0 40px}
+@media(max-width:960px){.grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:8em;margin-inline-start:-8.5em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}td svg.spark{width:120px}}
+@media(prefers-reduced-motion:no-preference){.toast{animation:in .35s ease-out}@keyframes in{from{transform:translateY(12px);opacity:0}}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 44 44" aria-hidden="true"><rect width="44" height="44" rx="12" fill="#13204a"/><path d="M10 28h18" stroke="#4c8dff" stroke-width="3.5" stroke-linecap="round"/><path d="M24 22l6 6-6 6" fill="none" stroke="#4c8dff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M34 16H16" stroke="#ff2e7e" stroke-width="3.5" stroke-linecap="round"/><path d="M20 10l-6 6 6 6" fill="none" stroke="#ff2e7e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div><h1>Radar de arbitragem</h1></div>
+  </div>
+  <p class="sub">Preços reais de 5 exchanges ao segundo. O bot decide sozinho, explica cada decisão e opera com uma carteira <b>simulada</b>.</p>
+  <div class="chips"><span class="chip mode">Simulação, sem dinheiro real</span><span id="conn" style="display:contents"></span><span class="chip" id="uptime">ligado há 0 min</span></div>
+  <div class="kpis">
+    <div class="kpi"><span>Lucro da sessão</span><div class="big win" id="kPnl">0,00 $</div><small id="kPnlSub">ainda sem trades</small><svg id="kSpark" preserveAspectRatio="none"></svg></div>
+    <div class="kpi"><span>Trades</span><div class="big" id="kTrades">0</div><small id="kWin">taxa de acerto —</small></div>
+    <div class="kpi"><span>Melhor oportunidade agora</span><div class="big acc" id="kBest">—</div><small id="kBestSub">a ligar…</small></div>
+    <div class="kpi"><span>Valor da carteira</span><div class="big" id="kValue">—</div><small id="kValueSub">5 exchanges</small></div>
+    <div class="kpi"><span>Estado do bot</span><div class="big" id="kState">A arrancar</div><small id="kStateSub">—</small></div>
+  </div>
+</div></header>
+
+<main class="wrap">
+<section class="grid">
+  <div class="card">
+    <div class="head"><h2>Escada de preços</h2><div class="tabs" id="tabs"></div></div>
+    <div class="verdict" id="verdict">À espera de preços…</div>
+    <div class="fig" id="ladderBox"><svg id="ladder" role="img" aria-label="Preço de compra e venda em cada exchange"></svg></div>
+    <div class="legend"><span><b style="background:var(--bid)"></b>vendes a este preço (bid)</span><span><b style="background:var(--acc)"></b>compras a este preço (ask)</span><span>seta: melhor rota agora</span></div>
+    <h2 style="margin-top:22px">Todas as rotas para <span id="mxSym">BTC</span></h2>
+    <p class="note">Linha: onde compras. Coluna: onde vendes. Valor: lucro líquido em % depois das taxas das duas exchanges.</p>
+    <div class="matrix" id="matrix"></div>
+  </div>
+  <div class="col">
+    <div class="card">
+      <div class="head"><h2>Cérebro do bot</h2><span class="note" id="brainCount" style="margin:0"></span></div>
+      <div class="brain" id="brain"></div>
+    </div>
+    <div class="card">
+      <label class="switch"><input type="checkbox" id="auto"> Operar automaticamente</label>
+      <div class="presets" id="presets"><button data-p="safe">Prudente</button><button data-p="mid">Equilibrado</button><button data-p="bold">Agressivo</button></div>
+      <div class="set"><span>Lucro mínimo após taxas</span><output id="oMin"></output><input type="range" id="minPct" min="0.02" max="1" step="0.01"></div>
+      <div class="set"><span>Tamanho máximo por trade</span><output id="oMax"></output><input type="range" id="maxUsd" min="20" max="1000" step="10"></div>
+      <div class="set"><span>Confirmações seguidas exigidas</span><output id="oPer"></output><input type="range" id="persist" min="1" max="10" step="1"></div>
+      <div class="set"><span>Volatilidade máxima em 10 s</span><output id="oVol"></output><input type="range" id="volMax" min="0.1" max="2" step="0.05"></div>
+      <div class="set"><span>Atraso de execução simulado</span><output id="oLat"></output><input type="range" id="latency" min="0" max="1000" step="25"></div>
+      <div class="set"><span>Perda máxima da sessão</span><output id="oLoss"></output><input type="range" id="maxLoss" min="5" max="200" step="5"></div>
+      <label class="switch" style="font-weight:500"><input type="checkbox" id="autoRebal"> Rebalancear a carteira automaticamente</label>
+    </div>
+  </div>
+</section>
+
+<section class="card">
+  <div class="head"><h2>Radar entre exchanges</h2><span class="note" style="margin:0">Últimos 5 minutos</span></div>
+  <div class="scroll"><table class="stack"><thead><tr><th>Moeda</th><th>Melhor rota agora</th><th class="n">Líquido</th><th>Evolução 5 min</th><th class="n">Tempo acima do mínimo</th><th class="n">Máximo 5 min</th><th class="n">Lucro possível</th></tr></thead><tbody id="radar"></tbody></table></div>
+</section>
+
+<section class="card">
+  <div class="head"><h2>Triangular na Binance</h2><span class="note" style="margin:0" id="triInfo"></span></div>
+  <div class="scroll"><table class="stack"><thead><tr><th>Ciclo</th><th class="n">Líquido</th><th class="n">Tamanho máx.</th><th class="n">Lucro possível</th></tr></thead><tbody id="tri"></tbody></table></div>
+</section>
+
+<section class="two">
+  <div class="card">
+    <div class="head"><h2>Carteira simulada</h2><div class="tabs"><button id="rebal">Rebalancear</button><button id="reset">Repor</button></div></div>
+    <p class="note" id="resetMsg" style="margin:-4px 0 8px"></p>
+    <div class="scroll"><table><thead id="walletHead"></thead><tbody id="wallet"></tbody></table></div>
+    <p class="note">Cada rebalanceamento simulado custa 1 $ por moeda movida, para refletir as taxas reais de levantamento.</p>
+  </div>
+  <div class="card">
+    <div class="head"><h2>Histórico</h2><button id="csv">Exportar CSV</button></div>
+    <div class="pnl"><svg id="pnl" role="img" aria-label="Lucro acumulado"></svg></div>
+    <div class="scroll"><table class="stack"><thead><tr><th>Hora</th><th>Operação</th><th class="n">Esperado</th><th class="n">Real</th></tr></thead><tbody id="trades"></tbody></table></div>
+  </div>
+</section>
+
+<section class="card">
+  <div class="head"><h2>Exchanges e taxas</h2></div>
+  <p class="note" style="margin:-6px 0 10px">Usa a tua taxa taker real em %. Com desconto BNB, a Binance fica em 0,075.</p>
+  <div class="fees" id="fees"></div>
+  <details style="margin-top:14px"><summary>Como o bot decide</summary>
+    <p><b>Confirmações:</b> uma diferença de preço que aparece só numa leitura costuma ser ruído ou um atraso nos dados. O bot só age quando a oportunidade se repete várias leituras seguidas.</p>
+    <p><b>Volatilidade:</b> quando o preço está a mexer muito, as diferenças entre exchanges costumam ser só atraso nos dados. O bot fica parado até o mercado acalmar.</p>
+    <p><b>Dados suspeitos:</b> se uma exchange mostra um preço muito afastado das outras, os dados dela são ignorados para essa moeda.</p>
+    <p><b>Aprendizagem:</b> o bot compara o lucro esperado com o real em cada rota e passa a descontar as rotas que costumam correr pior do que o previsto.</p>
+    <p><b>Inventário:</b> prefere trades que equilibram a carteira e reduz os que a desequilibram ainda mais.</p>
+    <p><b>Tamanho:</b> testa 12 tamanhos contra a profundidade real do livro de ofertas e escolhe o que dá mais lucro.</p>
+    <p><b>Proteções:</b> pára sozinho ao atingir a perda máxima da sessão e faz uma pausa de 2 minutos depois de 3 perdas seguidas.</p>
+  </details>
+  <details><summary>Antes de usar dinheiro real</summary>
+    <p>Esta página só observa e simula, e só funciona enquanto estiver aberta. Para operar a sério, usa o bot em Python num servidor 24/7, e só depois de a simulação dar lucro durante vários dias. Os bots profissionais executam em milissegundos. Com taxas normais, as diferenças de preço raramente pagam as taxas.</p>
+  </details>
+</section>
+<footer>Dados públicos das exchanges via WebSocket. Nada nesta página é aconselhamento financeiro.</footer>
+</main>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<script>
+{
+/* ================= configuração ================= */
+const COINS=['BTC','ETH','SOL','XRP','DOGE','ADA','LTC','LINK'];
+const EX=[{id:'binance',name:'Binance',fee:0.1,age:4000},{id:'okx',name:'OKX',fee:0.1,age:4000},{id:'bybit',name:'Bybit',fee:0.1,age:4000},{id:'kraken',name:'Kraken',fee:0.4,age:6000},{id:'coinbase',name:'Coinbase',fee:0.6,age:15000}];
+const NAME=Object.fromEntries(EX.map(e=>[e.id,e.name])),AGE=Object.fromEntries(EX.map(e=>[e.id,e.age]));
+const START={USDT:1000,BTC:0.005,ETH:0.1,SOL:2,XRP:150,DOGE:1500,ADA:500,LTC:3,LINK:15};
+const TRI_COINS=['BTC','ETH','BNB','SOL','XRP','ADA','DOGE','LTC','LINK','TRX','DOT','AVAX','BCH','ATOM','NEAR','UNI','ETC','FIL','APT','ARB','OP','SUI','TON','PEPE','SHIB','XLM','HBAR','ICP','USDC','FDUSD'];
+const TRI_QUOTES=['FDUSD','USDT','USDC','BTC','ETH','BNB'];
+const TRI_FALLBACK=['BTCUSDT','ETHUSDT','BNBUSDT','SOLUSDT','XRPUSDT','ADAUSDT','DOGEUSDT','LTCUSDT','LINKUSDT','TRXUSDT','DOTUSDT','AVAXUSDT','ETHBTC','BNBBTC','SOLBTC','XRPBTC','ADABTC','DOGEBTC','LTCBTC','LINKBTC','TRXBTC','DOTBTC','AVAXBTC','BNBETH','SOLETH','XRPETH','LINKETH','SOLBNB','XRPBNB','ADABNB','BTCUSDC','ETHUSDC','USDCUSDT','BTCFDUSD','ETHFDUSD','FDUSDUSDT'];
+const PRESETS={safe:{minPct:0.25,persist:5,volMax:0.3,maxUsd:100},mid:{minPct:0.12,persist:3,volMax:0.5,maxUsd:200},bold:{minPct:0.05,persist:1,volMax:1,maxUsd:500}};
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{const v=localStorage.getItem('radar.'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('radar.'+k,JSON.stringify(v))}catch(e){}}};
+const freshWallet=()=>Object.fromEntries(EX.map(e=>[e.id,{...START}]));
+const S=Object.assign({auto:true,autoRebal:true,minPct:0.12,maxUsd:200,persist:3,volMax:0.5,latency:150,maxLoss:30,sel:'BTC',
+  fees:Object.fromEntries(EX.map(e=>[e.id,e.fee])),on:Object.fromEntries(EX.map(e=>[e.id,true]))},store.get('settings',{}));
+let W=store.get('wallet',null)||freshWallet(),T=store.get('trades',[]),R=store.get('learn',{});
+const save=()=>{store.set('settings',S);store.set('wallet',W);store.set('trades',T.slice(-500));store.set('learn',R)};
+const fmt=(v,d=2)=>Number(v).toLocaleString('pt-PT',{minimumFractionDigits:d,maximumFractionDigits:d});
+const usd=v=>(v<0?'−':'')+fmt(Math.abs(v))+' $';
+const pct=(v,d=3)=>(v>=0?'+':'−')+fmt(Math.abs(v),d)+'%';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const num=l=>[+l[0],+l[1]],now=()=>Date.now(),t0=now();
+
+/* ================= dados de mercado ================= */
+const books=Object.fromEntries(EX.map(e=>[e.id,{}])),tick={},status={},sockets={},l2s={};
+let triSyms=TRI_FALLBACK,triSet=new Set(triSyms),cycles=[];
+class L2{constructor(n){this.n=n;this.b=new Map;this.a=new Map}
+  apply(bids,asks,snap){if(snap){this.b.clear();this.a.clear()}
+    for(const[p,q]of bids)+q?this.b.set(+p,+q):this.b.delete(+p);
+    for(const[p,q]of asks)+q?this.a.set(+p,+q):this.a.delete(+p);
+    const b=[...this.b].sort((x,y)=>y[0]-x[0]).slice(0,this.n),a=[...this.a].sort((x,y)=>x[0]-y[0]).slice(0,this.n);
+    this.b=new Map(b);this.a=new Map(a);return[b,a]}}
+const setBook=(ex,sym,bids,asks)=>{if(bids.length&&asks.length&&bids[0][0]<asks[0][0])books[ex][sym]={bids,asks,ts:now()}};
+const l2=(ex,sym,n)=>(l2s[ex+sym]||=new L2(n));
+
+const AD={
+  binance:{url:()=>'wss://stream.binance.com:9443/stream?streams='+[...COINS.map(s=>s.toLowerCase()+'usdt@depth20@100ms'),...triSyms.map(s=>s.toLowerCase()+'@bookTicker')].join('/'),
+    open(){},msg(m){const d=m.data;if(!d||!m.stream)return;
+      if(m.stream.endsWith('@bookTicker'))tick[d.s]={b:+d.b,B:+d.B,a:+d.a,A:+d.A,ts:now()};
+      else setBook('binance',m.stream.split('usdt@')[0].toUpperCase(),d.bids.map(num),d.asks.map(num))}},
+  okx:{url:()=>'wss://ws.okx.com:8443/ws/v5/public',ping:'ping',
+    open(ws){ws.send(JSON.stringify({op:'subscribe',args:COINS.map(s=>({channel:'books5',instId:s+'-USDT'}))}))},
+    msg(m){if(m.arg&&m.data&&m.data[0])setBook('okx',m.arg.instId.split('-')[0],m.data[0].bids.map(num),m.data[0].asks.map(num))}},
+  bybit:{url:()=>'wss://stream.bybit.com/v5/public/spot',ping:'{"op":"ping"}',
+    open(ws){for(let i=0;i<COINS.length;i+=10)ws.send(JSON.stringify({op:'subscribe',args:COINS.slice(i,i+10).map(s=>'orderbook.50.'+s+'USDT')}))},
+    msg(m){if(!m.topic||!m.data)return;const s=m.data.s.replace(/USDT$/,'');const[b,a]=l2('bybit',s,50).apply(m.data.b||[],m.data.a||[],m.type==='snapshot');setBook('bybit',s,b,a)}},
+  kraken:{url:()=>'wss://ws.kraken.com/v2',ping:'{"method":"ping"}',
+    open(ws){ws.send(JSON.stringify({method:'subscribe',params:{channel:'book',symbol:COINS.map(s=>s+'/USDT'),depth:10}}))},
+    msg(m){if(m.channel!=='book'||!m.data)return;for(const d of m.data){const s=d.symbol.split('/')[0],pq=x=>[x.price,x.qty];
+      const[b,a]=l2('kraken',s,10).apply((d.bids||[]).map(pq),(d.asks||[]).map(pq),m.type==='snapshot');setBook('kraken',s,b,a)}}},
+  coinbase:{url:()=>'wss://ws-feed.exchange.coinbase.com',
+    open(ws){for(const s of COINS)ws.send(JSON.stringify({type:'subscribe',product_ids:[s+'-USDT'],channels:['ticker']}))},
+    msg(m){if(m.type==='ticker'&&m.best_bid)setBook('coinbase',m.product_id.split('-')[0],[[+m.best_bid,+m.best_bid_size]],[[+m.best_ask,+m.best_ask_size]])}}
+};
+function connect(ex,retry=0){
+  if(!S.on[ex]||sockets[ex])return;
+  let ws;try{ws=new WebSocket(AD[ex].url())}catch(e){status[ex]='down';return}
+  sockets[ex]=ws;status[ex]='connecting';let timer;
+  ws.onopen=()=>{status[ex]='ok';retry=0;AD[ex].open(ws);if(AD[ex].ping)timer=setInterval(()=>{try{ws.send(AD[ex].ping)}catch(e){}},20000)};
+  ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(_){return}try{AD[ex].msg(m)}catch(_){}};
+  ws.onclose=()=>{clearInterval(timer);if(sockets[ex]!==ws)return;delete sockets[ex];books[ex]={};
+    if(S.on[ex]){status[ex]='down';log('warn','ligação',`${NAME[ex]} desligou-se. Nova tentativa em ${Math.min(30,2**retry)} s.`,'conn'+ex,20000);setTimeout(()=>connect(ex,retry+1),Math.min(30000,1000*2**retry))}};
+}
+function disconnect(ex){status[ex]='off';const ws=sockets[ex];delete sockets[ex];books[ex]={};if(ws)ws.close()}
+
+function parseSym(s){for(const q of TRI_QUOTES)if(s.endsWith(q)&&s.length>q.length)return[s.slice(0,-q.length),q];return null}
+function buildCycles(){const g={};for(const s of triSyms){const p=parseSym(s);if(!p)continue;const[b,q]=p;(g[b]||=new Set).add(q);(g[q]||=new Set).add(b)}
+  const leg=(src,dst)=>triSet.has(dst+src)?{s:dst+src,side:'buy',dst}:triSet.has(src+dst)?{s:src+dst,side:'sell',dst}:null;
+  cycles=[];for(const a of g.USDT||[])for(const b of g[a]||[]){if(b==='USDT'||b===a||!g[b]?.has('USDT'))continue;
+    const L=[leg('USDT',a),leg(a,b),leg(b,'USDT')];if(L.every(Boolean))cycles.push(L)}}
+async function loadBinanceSymbols(){
+  const want=new Set();for(const c of TRI_COINS)for(const q of TRI_QUOTES)if(c!==q)want.add(c+q);
+  try{const r=await fetch('https://api.binance.com/api/v3/ticker/bookTicker',{cache:'no-store'});const j=await r.json();
+    const ok=j.filter(t=>want.has(t.symbol)&&+t.bidPrice>0&&+t.askPrice>0).map(t=>t.symbol);
+    if(ok.length>20){triSyms=ok.slice(0,400);triSet=new Set(triSyms)}}catch(e){}
+  buildCycles();log('info','arranque',`${cycles.length} ciclos triangulares encontrados em ${triSyms.length} pares da Binance.`)}
+
+/* ================= cérebro: registo de decisões ================= */
+const brain=[],lastLog={};
+function log(kind,label,text,key,every=8000){if(key){if(now()-(lastLog[key]||0)<every)return;lastLog[key]=now()}
+  brain.unshift({t:now(),kind,label,text});brain.length=Math.min(brain.length,60);brainDirty=true}
+let brainDirty=true;
+function toast(text,bad){const d=document.createElement('div');d.className='toast'+(bad?' bad':'');d.textContent=text;$('toasts').prepend(d);setTimeout(()=>d.remove(),5000);while($('toasts').children.length>3)$('toasts').lastChild.remove()}
+
+/* ================= análise ================= */
+const fee=ex=>(+S.fees[ex]||0)/100;
+const mid=b=>(b.bids[0][0]+b.asks[0][0])/2;
+function fill(levels,amount){let left=amount,quote=0;for(const[p,q]of levels){if(left<=0)break;const t=Math.min(q,left);quote+=t*p;left-=t}return{base:amount-Math.max(left,0),quote}}
+const depth=l=>l.reduce((s,x)=>s+x[1],0);
+const suspect={};
+function usable(sym){const rows=EX.filter(e=>S.on[e.id]).map(e=>[e.id,books[e.id][sym]]).filter(([id,b])=>b&&now()-b.ts<AGE[id]);
+  if(rows.length>=3){const ms=rows.map(([,b])=>mid(b)).sort((a,b)=>a-b),med=ms[ms.length>>1];
+    return Object.fromEntries(rows.filter(([id,b])=>{const dev=Math.abs(mid(b)/med-1)*100,bad=dev>1.5;
+      if(bad)log('warn','dados suspeitos',`${NAME[id]}: preço de ${sym} ${fmt(dev,2)}% afastado das outras exchanges. Dados ignorados.`,'sus'+id+sym,30000);suspect[id+sym]=bad;return!bad}))}
+  return Object.fromEntries(rows)}
+
+function evalPair(sym,a,b,A,B,useWallet){
+  const ask=A.asks[0][0],bid=B.bids[0][0],fa=fee(a),fb=fee(b);
+  const r={kind:'cross',sym,a,b,key:`${sym}|${a}|${b}`,gross:(bid/ask-1)*100,net:(bid*(1-fb)-ask*(1+fa))/ask*100,amount:0,profit:0,pct:-99};
+  if(r.net<=-5)return r;
+  let max=Math.min(S.maxUsd/ask,depth(A.asks),depth(B.bids));
+  if(useWallet)max=Math.min(max,W[a].USDT*0.98/ask,W[b][sym]||0);
+  for(let i=12;i>=1;i--){const amt=max*i/12;if(amt*ask<10)break;
+    const buy=fill(A.asks,amt),sell=fill(B.bids,amt);if(buy.base<amt*.999||sell.base<amt*.999)continue;
+    const p=sell.quote*(1-fb)-buy.quote-amt*fa*(buy.quote/amt);
+    if(!r.amount||p>r.profit)Object.assign(r,{amount:amt,profit:p,pct:p/buy.quote*100,cost:buy.quote})}
+  return r}
+
+function crossScan(){const all={},best={};
+  for(const sym of COINS){const bk=usable(sym),ids=Object.keys(bk);all[sym]=[];
+    for(const a of ids)for(const b of ids){if(a===b)continue;const r=evalPair(sym,a,b,bk[a],bk[b],true);all[sym].push(r);if(!best[sym]||r.net>best[sym].net)best[sym]=r}}
+  return{all,best}}
+
+function triScan(){const f=fee('binance'),out=[];if(!S.on.binance)return out;
+  for(const L of cycles){let cum=1,cap=Infinity,ok=true;
+    for(const l of L){const t=tick[l.s];if(!t||now()-t.ts>5000||!t.a||!t.b){ok=false;break}
+      cap=Math.min(cap,(l.side==='buy'?t.A*t.a:t.B)/cum);cum*=(l.side==='buy'?1/t.a:t.b)*(1-f)}
+    if(!ok)continue;const size=Math.max(0,Math.min(cap,S.maxUsd,W.binance.USDT*0.98));
+    out.push({kind:'tri',key:'tri|'+L.map(l=>l.dst).join('>'),path:'USDT → '+L.map(l=>l.dst).join(' → '),legs:L,net:(cum-1)*100,rate:cum,size,profit:size*(cum-1),pct:(cum-1)*100})}
+  return out.sort((a,b)=>b.net-a.net)}
+
+/* ---- memória curta: histórico, volatilidade, persistência, aprendizagem ---- */
+const hist=Object.fromEntries(COINS.map(c=>[c,[]])),mids=Object.fromEntries(COINS.map(c=>[c,[]]));
+let seen=new Map,lastSample=0;
+function remember(best){const t=now();
+  for(const c of COINS){const bk=usable(c),m=Object.values(bk).map(mid).sort((a,b)=>a-b);
+    if(m.length){mids[c].push([t,m[m.length>>1]]);while(mids[c].length&&t-mids[c][0][0]>10000)mids[c].shift()}}
+  if(t-lastSample>=1000){lastSample=t;for(const c of COINS){if(best[c]){hist[c].push([t,best[c].net]);while(hist[c].length&&t-hist[c][0][0]>300000)hist[c].shift()}}}}
+function vol(c){const m=mids[c].map(x=>x[1]);if(m.length<2)return 0;return(Math.max(...m)/Math.min(...m)-1)*100}
+function eff(key){const r=R[key];return r?Math.max(-1,Math.min(1.2,(r.sum+0.85*2)/(r.n+2))):0.85}
+function learn(key,expected,real){if(expected<=0)return;const r=(R[key]||={n:0,sum:0});r.n++;r.sum+=Math.max(-3,Math.min(2,real/expected))}
+function invFactor(o){if(o.kind!=='cross')return 1;const on=EX.filter(e=>S.on[e.id]).map(e=>e.id),n=on.length;if(n<2)return 1;
+  const avg=c=>on.reduce((s,e)=>s+(W[e][c]||0),0)/n;
+  const helpsUsd=W[o.a].USDT>avg('USDT'),helpsCoin=(W[o.b][o.sym]||0)>avg(o.sym);
+  return helpsUsd&&helpsCoin?1.15:!helpsUsd&&!helpsCoin?0.85:1}
+
+/* ================= risco e execução simulada ================= */
+let busy=false,lastExec=0,pausedUntil=0,lossStreak=0,haltReason='';
+const sessionPnl=()=>T.filter(t=>t.t>=t0).reduce((s,t)=>s+t.real,0);
+function record(kind,key,desc,expected,real){T.push({t:now(),kind,key,desc,expected,real});
+  if(kind!=='rebal'){learn(key,expected,real);lossStreak=real<0?lossStreak+1:0;
+    log(real>=0?'exec':'loss',real>=0?'executado':'perda',`${desc}. Esperado ${usd(expected)}, real ${usd(real)}.`);
+    toast(`${desc}: ${usd(real)}`,real<0);
+    if(lossStreak>=3){pausedUntil=now()+120000;lossStreak=0;log('warn','pausa','3 perdas seguidas. O bot faz uma pausa de 2 minutos.')}
+    if(sessionPnl()<=-Math.abs(S.maxLoss)){haltReason=`perda máxima da sessão atingida (${usd(sessionPnl())})`;log('loss','parado',`Operação automática parada: ${haltReason}.`)}}
+  save()}
+
+function execCross(o){const bk=usable(o.sym),A=bk[o.a],B=bk[o.b];if(!A||!B){log('skip','cancelado',`${o.sym}: os preços desapareceram durante o atraso de execução.`);return}
+  const amt=Math.min(o.amount,W[o.b][o.sym]||0,W[o.a].USDT*0.98/A.asks[0][0]),buy=fill(A.asks,amt),sell=fill(B.bids,amt);
+  if(amt*A.asks[0][0]<10||buy.base<amt*.999||sell.base<amt*.999)return;
+  const fa=fee(o.a),fb=fee(o.b);
+  W[o.a].USDT-=buy.quote;W[o.a][o.sym]+=amt*(1-fa);W[o.b][o.sym]-=amt;W[o.b].USDT+=sell.quote*(1-fb);
+  record('cross',o.key,`${o.sym} ${NAME[o.a]} → ${NAME[o.b]}`,o.profit,sell.quote*(1-fb)-buy.quote-amt*fa*(buy.quote/amt))}
+function execTri(o){const cur=triScan().find(t=>t.key===o.key),size=Math.min(o.size,W.binance.USDT*0.98);
+  if(!cur){log('skip','cancelado',`${o.path}: o ciclo deixou de ter preços.`);return}
+  const real=size*(cur.rate-1);W.binance.USDT+=real;record('tri',o.key,`Binance ${o.path}`,o.profit,real)}
+
+function decide(best,all,tri){
+  if(haltReason)return['Parado',haltReason];
+  if(!S.auto)return['Em espera','operação automática desligada'];
+  if(now()<pausedUntil)return['Em pausa',`retoma em ${Math.ceil((pausedUntil-now())/1000)} s`];
+  if(busy)return['A executar','à espera do atraso de execução'];
+  const cands=[...Object.values(all).flat().filter(o=>o.amount>0),...tri.filter(o=>o.size>=10)];
+  const next=new Map;const good=[];
+  for(const o of cands){const e=eff(o.key),adj=o.pct*e;if(adj<S.minPct)continue;
+    const n=(seen.get(o.key)||0)+1;next.set(o.key,n);
+    if(n<S.persist){log('skip','a confirmar',`${label(o)}: ${pct(o.pct)}, confirmação ${n} de ${S.persist}.`,'per'+o.key,6000);continue}
+    if(o.kind==='cross'&&vol(o.sym)>S.volMax){log('skip','volátil',`${o.sym} mexeu ${fmt(vol(o.sym),2)}% em 10 s. O bot espera que acalme.`,'vol'+o.sym,10000);continue}
+    good.push({o,score:o.profit*e*invFactor(o)})}
+  seen=next;
+  if(!good.length)return['À procura',S.persist>1?`${next.size} rota(s) em confirmação`:'nenhuma rota acima do mínimo'];
+  if(now()-lastExec<1200)return['À procura','intervalo entre trades'];
+  const pick=good.sort((a,b)=>b.score-a.score)[0].o;busy=true;seen.delete(pick.key);
+  setTimeout(()=>{try{pick.kind==='cross'?execCross(pick):execTri(pick)}finally{busy=false;lastExec=now()}},+S.latency||0);
+  return['A executar',label(pick)]}
+const label=o=>o.kind==='cross'?`${o.sym} ${NAME[o.a]} → ${NAME[o.b]}`:`Binance ${o.path}`;
+
+function prices(){const p={USDT:1};for(const c of COINS){const m=mids[c];if(m.length)p[c]=m[m.length-1][1]}return p}
+function rebalance(currencies,auto){const on=EX.filter(e=>S.on[e.id]).map(e=>e.id),P=prices();if(on.length<2)return 0;let cost=0;
+  for(const c of currencies){const tot=on.reduce((s,e)=>s+(W[e][c]||0),0),each=tot/on.length;let moved=false;
+    for(const e of on){if(Math.abs((W[e][c]||0)-each)*(P[c]||0)>1)moved=true;W[e][c]=each}if(moved)cost++}
+  if(cost){W[on[0]].USDT-=cost;record('rebal','rebal',(auto?'Rebalanceamento automático':'Rebalanceamento')+` de ${currencies.length>2?'toda a carteira':currencies.join(', ')}`,0,-cost);
+    log('warn','rebalanceamento',`Carteira equilibrada entre exchanges. Custo simulado ${usd(cost)}.`)}
+  return cost}
+let lastRebalCheck=0;const lastRebal={};
+function autoRebalance(){if(!S.autoRebal||now()-lastRebalCheck<30000)return;lastRebalCheck=now();
+  const on=EX.filter(e=>S.on[e.id]&&status[e.id]==='ok').map(e=>e.id);if(on.length<2)return;
+  const low=['USDT',...COINS].filter(c=>{const tot=on.reduce((s,e)=>s+(W[e][c]||0),0);return tot>0&&on.some(e=>(W[e][c]||0)<tot/on.length*0.15)&&now()-(lastRebal[c]||0)>600000});
+  if(low.length){low.forEach(c=>lastRebal[c]=now());rebalance(low,true)}}
+
+/* ================= desenho ================= */
+function spark(pts,w,h,thr){if(pts.length<2)return'';const v=pts.map(p=>p[1]),lo=Math.min(...v,thr,0),hi=Math.max(...v,thr,0),sp=hi-lo||1;
+  const X=i=>i/(pts.length-1)*w,Y=x=>2+(hi-x)/sp*(h-4);
+  return`<line x1="0" x2="${w}" y1="${Y(thr)}" y2="${Y(thr)}" stroke="#ff2e7e" stroke-dasharray="3 3" stroke-width="1"/><line x1="0" x2="${w}" y1="${Y(0)}" y2="${Y(0)}" stroke="#1d2a55"/>
+   <polyline fill="none" stroke="#4c8dff" stroke-width="1.6" points="${v.map((x,i)=>X(i).toFixed(1)+','+Y(x).toFixed(1)).join(' ')}"/>`}
+
+function drawLadder(){const svg=$('ladder'),w=svg.clientWidth,sym=S.sel,bk=usable(sym),rows=EX.filter(e=>bk[e.id]).map(e=>({e,b:bk[e.id]}));
+  $('mxSym').textContent=sym;
+  if(!rows.length){svg.innerHTML='';$('verdict').textContent=`À espera de preços de ${sym}…`;return}
+  const bids=rows.map(r=>r.b.bids[0][0]),asks=rows.map(r=>r.b.asks[0][0]);
+  let lo=Math.min(...bids,...asks),hi=Math.max(...bids,...asks);const pad=(hi-lo||hi*0.0005)*0.22;lo-=pad;hi+=pad;
+  const L=w<520?76:104,Rr=14,rowH=46,top=14,x=v=>L+(v-lo)/(hi-lo)*(w-L-Rr),y=i=>top+i*rowH+rowH/2;
+  const iBuy=asks.indexOf(Math.min(...asks)),iSell=bids.indexOf(Math.max(...bids));
+  let g=`<defs><linearGradient id="sp" x1="0" x2="1"><stop offset="0" stop-color="#4c8dff"/><stop offset="1" stop-color="#ff2e7e"/></linearGradient>
+    <marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#2ee6a6"/></marker>
+    <filter id="gl"><feGaussianBlur stdDeviation="3"/></filter></defs>`;
+  g+=rows.map((r,i)=>`<text x="0" y="${y(i)+5}" font-size="14" fill="${i===iBuy||i===iSell?'#e8edfb':'#8b97b8'}" font-weight="${i===iBuy||i===iSell?700:500}">${esc(r.e.name)}</text>
+    <line x1="${L}" x2="${w-Rr}" y1="${y(i)}" y2="${y(i)}" stroke="#16224a"/>
+    <line x1="${x(bids[i])}" x2="${x(asks[i])}" y1="${y(i)}" y2="${y(i)}" stroke="url(#sp)" stroke-width="5" stroke-linecap="round" opacity=".55"/>
+    ${i===iSell?`<circle cx="${x(bids[i])}" cy="${y(i)}" r="12" fill="#4c8dff" filter="url(#gl)" opacity=".7"/>`:''}
+    ${i===iBuy?`<circle cx="${x(asks[i])}" cy="${y(i)}" r="12" fill="#ff2e7e" filter="url(#gl)" opacity=".7"/>`:''}
+    <circle cx="${x(bids[i])}" cy="${y(i)}" r="${i===iSell?8:5.5}" fill="#4c8dff" stroke="#070d1f" stroke-width="2"/>
+    <circle cx="${x(asks[i])}" cy="${y(i)}" r="${i===iBuy?8:5.5}" fill="#ff2e7e" stroke="#070d1f" stroke-width="2"/>`).join('');
+  if(rows.length>1&&iBuy!==iSell){const x1=x(asks[iBuy]),y1=y(iBuy),x2=x(bids[iSell]),y2=y(iSell),c=(x1+x2)/2+(Math.abs(x2-x1)<40?50:0);
+    g+=`<path d="M${x1} ${y1} C${c} ${y1} ${c} ${y2} ${x2} ${y2+(y2>y1?-10:10)}" fill="none" stroke="#2ee6a6" stroke-width="2.2" stroke-dasharray="6 5" marker-end="url(#ah)"/>`}
+  const yb=top+rows.length*rowH+16,dp=hi>100?2:hi>1?4:6;
+  g+=`<text x="${L}" y="${yb}" font-size="13" fill="#8b97b8">${fmt(lo,dp)}</text><text x="${w-Rr}" y="${yb}" font-size="13" text-anchor="end" fill="#8b97b8">${fmt(hi,dp)}</text>`;
+  svg.innerHTML=g;$('ladderBox').style.minHeight=(yb+8)+'px';
+  if(rows.length<2){$('verdict').textContent='Só uma exchange com preços. Precisas de pelo menos duas.';return}
+  if(iBuy===iSell){$('verdict').textContent=`${sym}: a exchange mais barata é também a que paga mais. Não há rota.`;return}
+  const o=evalPair(sym,rows[iBuy].e.id,rows[iSell].e.id,rows[iBuy].b,rows[iSell].b,false);
+  $('verdict').innerHTML=`Comprar ${sym} na <b>${esc(rows[iBuy].e.name)}</b> a ${fmt(asks[iBuy],dp)} e vender na <b>${esc(rows[iSell].e.name)}</b> a ${fmt(bids[iSell],dp)}. Diferença ${pct(o.gross)}, depois das taxas ${o.net>=0?`<em>${pct(o.net)}</em>`:pct(o.net)}.`}
+
+function drawMatrix(all){const ids=EX.filter(e=>S.on[e.id]).map(e=>e.id),list=all[S.sel]||[],m={};for(const r of list)m[r.a+r.b]=r.net;
+  const short=window.innerWidth<600,nm=id=>short?NAME[id].slice(0,4):NAME[id];
+  $('matrix').style.gridTemplateColumns=`minmax(0,1.1fr) repeat(${ids.length},minmax(0,1fr))`;
+  let h='<div class="h"></div>'+ids.map(i=>`<div class="h">${nm(i)}</div>`).join('');
+  for(const a of ids){h+=`<div class="h" style="text-align:left">${nm(a)}</div>`;
+    for(const b of ids){if(a===b){h+='<div style="background:#0a1330"></div>';continue}const v=m[a+b];
+      if(v===undefined){h+='<div style="background:#0a1330;color:#5b6688">—</div>';continue}
+      const s=Math.max(0,Math.min(1,(v+0.6)/0.9)),bg=v>=S.minPct?`rgba(46,230,166,${0.25+Math.min(0.6,v)})`:v>=0?`rgba(255,46,126,${0.15+s*0.3})`:`rgba(76,141,255,${0.05+s*0.18})`;
+      h+=`<div style="background:${bg};color:${v>=S.minPct?'#04130d':'#e8edfb'};font-weight:${v>=0?700:400}" title="Comprar na ${NAME[a]}, vender na ${NAME[b]}">${pct(v,2)}</div>`}}
+  $('matrix').innerHTML=h}
+
+function drawPnl(){const svg=$('pnl'),w=svg.clientWidth,h=svg.clientHeight;
+  if(!T.length){svg.innerHTML=`<text x="${w/2}" y="${h/2}" text-anchor="middle" font-size="14" fill="#8b97b8">O lucro acumulado aparece aqui depois do primeiro trade</text>`;return}
+  let c=0;const pts=[0,...T.map(t=>c+=t.real)],lo=Math.min(0,...pts),hi=Math.max(0,...pts),sp=hi-lo||1;
+  const X=i=>8+i/(pts.length-1||1)*(w-16),Y=v=>8+(hi-v)/sp*(h-30),col=c>=0?'#2ee6a6':'#ff2e7e',line=pts.map((v,i)=>X(i).toFixed(1)+','+Y(v).toFixed(1)).join(' ');
+  svg.innerHTML=`<defs><linearGradient id="pf" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".35"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
+   <polygon fill="url(#pf)" points="${X(0)},${Y(0)} ${line} ${X(pts.length-1)},${Y(0)}"/><line x1="8" x2="${w-8}" y1="${Y(0)}" y2="${Y(0)}" stroke="#1d2a55"/>
+   <polyline fill="none" stroke="${col}" stroke-width="2.5" points="${line}"/><text x="${w-8}" y="${h-4}" text-anchor="end" font-size="13" fill="#8b97b8">acumulado ${usd(c)}</text>`}
+
+let renderN=0;
+function render(best,all,tri,state){renderN++;
+  $('conn').innerHTML=EX.map(e=>`<span class="chip ${status[e.id]==='ok'?'ok':status[e.id]==='down'?'down':''}"><i></i>${e.name}${status[e.id]==='off'?' (desligada)':''}</span>`).join('');
+  const up=Math.floor((now()-t0)/60000);$('uptime').textContent=up<60?`ligado há ${up} min`:`ligado há ${Math.floor(up/60)} h ${up%60} min`;
+  const sp=sessionPnl(),trades=T.filter(t=>t.kind!=='rebal'),wins=trades.filter(t=>t.real>0).length;
+  $('kPnl').textContent=usd(sp);$('kPnl').className='big '+(sp>=0?'win':'loss');
+  $('kPnlSub').textContent=T.length?`total histórico ${usd(T.reduce((s,t)=>s+t.real,0))}`:'ainda sem trades';
+  {const svg=$('kSpark'),w=svg.clientWidth||120;let c=0;const p=[[0,0],...T.slice(-60).map((t,i)=>[i+1,c+=t.real])];svg.setAttribute('viewBox',`0 0 ${w} 46`);svg.innerHTML=p.length>2?spark(p,w,46,0).replace(/stroke="#ff2e7e"[^/]*\/>/,'/>'):''}
+  $('kTrades').textContent=trades.length;$('kWin').textContent=trades.length?`taxa de acerto ${Math.round(wins/trades.length*100)}%`:'taxa de acerto —';
+  const top=[...Object.values(best),...tri.slice(0,1)].sort((a,b)=>b.net-a.net)[0];
+  $('kBest').textContent=top?pct(top.net):'—';$('kBest').className='big '+(top&&top.net>=0?'acc':'');$('kBestSub').textContent=top?label(top):'a ligar…';
+  const P=prices(),val=EX.filter(e=>S.on[e.id]).reduce((s,e)=>s+Object.entries(W[e.id]).reduce((t,[c,a])=>t+a*(P[c]||0),0),0);
+  $('kValue').textContent=Object.keys(P).length>2?usd(val):'—';$('kValueSub').textContent=`${EX.filter(e=>S.on[e.id]).length} exchanges · preços medianos`;
+  $('kState').textContent=state[0];$('kState').className='big '+(state[0]==='Parado'||state[0]==='Em pausa'?'loss':state[0]==='A executar'?'win':'');$('kStateSub').textContent=state[1];
+  drawLadder();drawMatrix(all);
+  if(renderN%2)return; // tabelas a metade do ritmo
+  const rows=COINS.map(c=>{const b=best[c],h=hist[c],above=h.length?h.filter(x=>x[1]>=S.minPct).length/h.length*100:0,mx=h.length?Math.max(...h.map(x=>x[1])):null;
+    const ex=(all[c]||[]).filter(o=>o.amount>0).sort((x,y)=>y.profit-x.profit)[0];
+    return`<tr class="${b&&b.net>=S.minPct?'hot':''}"><td><b>${c}</b>${vol(c)>S.volMax?' <span class="tag">volátil</span>':''}</td><td>${b?`${NAME[b.a]} → ${NAME[b.b]}`:'—'}</td><td class="n ${b&&b.net>=0?'win':''}">${b?pct(b.net):'—'}</td>
+      <td><svg class="spark" viewBox="0 0 140 30" preserveAspectRatio="none">${spark(h,140,30,S.minPct)}</svg></td><td class="n">${h.length?fmt(above,1)+'%':'—'}</td><td class="n">${mx===null?'—':pct(mx)}</td><td class="n">${ex?usd(ex.profit):'—'}</td></tr>`});
+  $('radar').innerHTML=rows.join('');
+  $('triInfo').textContent=`${cycles.length} ciclos analisados · taxa ${fmt(S.fees.binance,3)}% por troca`;
+  $('tri').innerHTML=tri.length?tri.slice(0,10).map(o=>`<tr class="${o.net>=S.minPct?'hot':''}"><td>${o.path}</td><td class="n ${o.net>=0?'win':''}">${pct(o.net)}</td><td class="n">${usd(o.size)}</td><td class="n">${usd(o.profit)}</td></tr>`).join(''):`<tr><td colspan="4" class="empty">${S.on.binance?'À espera de preços da Binance…':'A Binance está desligada.'}</td></tr>`;
+  const on=EX.filter(e=>S.on[e.id]);
+  $('walletHead').innerHTML=`<tr><th>Moeda</th>${on.map(e=>`<th class="n">${e.name}</th>`).join('')}</tr>`;
+  $('wallet').innerHTML=['USDT',...COINS].map(c=>{const tot=on.reduce((s,e)=>s+(W[e.id][c]||0),0),skew=on.length>1&&tot>0&&on.some(e=>(W[e.id][c]||0)/tot>0.8);
+    return`<tr><td><b>${c}</b>${skew?' <span class="tag">desequilibrado</span>':''}</td>${on.map(e=>`<td class="n">${fmt(W[e.id][c]||0,c==='USDT'?2:c==='BTC'||c==='ETH'?5:3)}</td>`).join('')}</tr>`}).join('');
+  $('trades').innerHTML=T.length?T.slice(-30).reverse().map(t=>`<tr><td>${new Date(t.t).toLocaleTimeString('pt-PT')}</td><td>${esc(t.desc)}</td><td class="n">${usd(t.expected)}</td><td class="n ${t.real>=0?'win':'loss'}">${usd(t.real)}</td></tr>`).join(''):`<tr><td colspan="4" class="empty">Ainda sem trades. Com taxas normais é comum passar muito tempo sem nenhum.</td></tr>`;
+  if(brainDirty){brainDirty=false;$('brainCount').textContent=`${brain.length} decisões recentes`;
+    $('brain').innerHTML=brain.map(b=>`<div class="ev ${b.kind}"><span class="k">${esc(b.label)}</span><time>${new Date(b.t).toLocaleTimeString('pt-PT')}</time><p>${esc(b.text)}</p></div>`).join('')}
+  drawPnl()}
+
+function loop(){const{best,all}=crossScan(),tri=triScan();remember(best);autoRebalance();const state=decide(best,all,tri);render(best,all,tri,state)}
+
+/* ================= controlos ================= */
+$('tabs').innerHTML=COINS.map(s=>`<button data-s="${s}">${s}</button>`).join('');
+const markTabs=()=>document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.s===S.sel));
+$('tabs').onclick=e=>{const s=e.target.dataset.s;if(s){S.sel=s;markTabs();save();loop()}};
+const OUT={minPct:['oMin',v=>fmt(v,2)+'%'],maxUsd:['oMax',v=>fmt(v,0)+' $'],persist:['oPer',v=>v+(v>1?' leituras':' leitura')],volMax:['oVol',v=>fmt(v,2)+'%'],latency:['oLat',v=>v+' ms'],maxLoss:['oLoss',v=>fmt(v,0)+' $']};
+const syncInputs=()=>{for(const[k,[o,f]]of Object.entries(OUT)){$(k).value=S[k];$(o).textContent=f(+S[k])}
+  document.querySelectorAll('#presets button').forEach(b=>{const p=PRESETS[b.dataset.p];b.classList.toggle('on',Object.keys(p).every(k=>+S[k]===p[k]))})};
+for(const k of Object.keys(OUT))$(k).oninput=()=>{S[k]=+$(k).value;if(k==='maxLoss')haltReason='';syncInputs();save()};
+$('presets').onclick=e=>{const p=PRESETS[e.target.dataset.p];if(!p)return;Object.assign(S,p);syncInputs();save();log('info','definições',`Perfil ${e.target.textContent} aplicado.`)};
+$('auto').checked=S.auto;$('auto').onchange=()=>{S.auto=$('auto').checked;if(S.auto)haltReason='';save();log('info','definições',S.auto?'Operação automática ligada.':'Operação automática desligada.')};
+$('autoRebal').checked=S.autoRebal;$('autoRebal').onchange=()=>{S.autoRebal=$('autoRebal').checked;save()};
+$('fees').innerHTML=EX.map(e=>`<div><label class="switch"><input type="checkbox" data-on="${e.id}" ${S.on[e.id]?'checked':''}> ${e.name}</label><label class="fee">Taxa taker (%)<input type="number" step="0.005" min="0" data-fee="${e.id}" value="${S.fees[e.id]}"></label></div>`).join('');
+$('fees').onchange=e=>{const t=e.target;if(t.dataset.fee)S.fees[t.dataset.fee]=Math.max(0,+t.value||0);
+  if(t.dataset.on){S.on[t.dataset.on]=t.checked;t.checked?connect(t.dataset.on):disconnect(t.dataset.on)}save()};
+let armed=0;
+$('reset').onclick=()=>{if(now()-armed>4000){armed=now();$('resetMsg').textContent='Carrega outra vez para confirmar. A carteira, o histórico e a aprendizagem vão ser apagados.';return}
+  W=freshWallet();T=[];R={};armed=0;haltReason='';$('resetMsg').textContent='Carteira reposta.';save();log('info','carteira','Carteira, histórico e aprendizagem repostos.')};
+$('rebal').onclick=()=>{const c=rebalance(['USDT',...COINS],false);$('resetMsg').textContent=c?`Carteira equilibrada. Custo simulado ${usd(c)}.`:'A carteira já estava equilibrada.'};
+$('csv').onclick=()=>{const rows=[['data','tipo','operacao','esperado_usd','real_usd'],...T.map(t=>[new Date(t.t).toISOString(),t.kind,t.desc,t.expected.toFixed(4),t.real.toFixed(4)])];
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(';')).join('\n')],{type:'text/csv'}));a.download='radar-arbitragem.csv';a.click()};
+
+markTabs();syncInputs();
+log('info','arranque',`Bot iniciado em simulação. Mínimo ${fmt(S.minPct,2)}%, ${S.persist} confirmações, máximo ${fmt(S.maxUsd,0)} $ por trade.`);
+EX.forEach(e=>{status[e.id]=S.on[e.id]?'connecting':'off';if(e.id!=='binance')connect(e.id)});
+loadBinanceSymbols().then(()=>connect('binance'));
+const ro=new ResizeObserver(()=>{drawLadder();drawPnl()});ro.observe($('ladderBox'));ro.observe($('pnl'));
+loop();setInterval(loop,250);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,64 @@
+# ======================= ArbBot =======================
+# Copie para config.yaml. Segredos via variáveis de ambiente (ficheiro .env) — nunca no ficheiro.
+mode: paper            # paper = dados reais, ordens simuladas | live = dinheiro real
+loop_interval_s: 2
+orderbook_depth: 20
+db_path: data/arbbot.sqlite
+log_file: data/arbbot.log
+log_level: INFO
+status_port: 8080      # http://localhost:8080/stats  (0 = desligado)
+balance_snapshot_minutes: 15
+daily_report_hour_utc: 8
+imbalance_alert_pct: 85   # alerta quando >85% de uma moeda está numa só exchange
+
+exchanges:
+  - id: binance
+    api_key: ${BINANCE_API_KEY}
+    secret: ${BINANCE_SECRET}
+    # taker_fee: 0.00075     # descomente para forçar a sua taxa real (ex.: desconto BNB)
+    paper_balances: {USDT: 1000, BTC: 0.01, ETH: 0.3, SOL: 4}
+  - id: kraken
+    api_key: ${KRAKEN_API_KEY}
+    secret: ${KRAKEN_SECRET}
+    paper_balances: {USDT: 1000, BTC: 0.01, ETH: 0.3, SOL: 4}
+  - id: okx
+    api_key: ${OKX_API_KEY}
+    secret: ${OKX_SECRET}
+    password: ${OKX_PASSWORD}
+    paper_balances: {USDT: 1000, BTC: 0.01, ETH: 0.3, SOL: 4}
+
+cross:                    # arbitragem entre exchanges (requer saldo nas duas)
+  enabled: true
+  symbols: [BTC/USDT, ETH/USDT, SOL/USDT, XRP/USDT, DOGE/USDT]
+  min_profit_pct: 0.15    # lucro líquido mínimo após taxas
+  max_trade_quote: 200
+  min_trade_quote: 15
+  slippage_buffer_pct: 0.05
+  unwind_on_partial: true
+
+triangular:               # dentro da mesma exchange
+  enabled: true
+  exchanges: [binance]    # vazio = todas
+  start_currencies: [USDT]
+  min_profit_pct: 0.2
+  max_trade_quote: 100
+  min_trade_quote: 15
+  min_quote_volume_24h: 1000000
+  max_markets: 150
+  max_cycles_to_check: 15
+  every_n_loops: 3
+  slippage_buffer_pct: 0.05
+
+risk:
+  max_daily_loss_quote: 25        # para de operar no dia ao perder isto
+  max_consecutive_failures: 5
+  pause_minutes_after_failures: 15
+  max_orderbook_age_ms: 3000
+  exchange_error_cooldown_s: 60
+  min_quote_reserve_pct: 5
+  kill_switch_file: data/STOP     # `touch data/STOP` para parar de operar imediatamente
+
+telegram:
+  enabled: false
+  token: ${TELEGRAM_TOKEN}
+  chat_id: ${TELEGRAM_CHAT_ID}

@@ -1,0 +1,16 @@
+# sudo cp arbbot.service /etc/systemd/system/ && sudo systemctl enable --now arbbot
+[Unit]
+Description=ArbBot crypto arbitrage
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/opt/arbbot
+EnvironmentFile=/opt/arbbot/.env
+ExecStart=/opt/arbbot/.venv/bin/python main.py run -c config.yaml
+Restart=always
+RestartSec=10
+User=arbbot
+
+[Install]
+WantedBy=multi-user.target
