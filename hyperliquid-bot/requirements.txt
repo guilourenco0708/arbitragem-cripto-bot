@@ -1,0 +1,4 @@
+requests>=2.31
+pyyaml>=6.0
+hyperliquid-python-sdk>=0.9   # só é usado em modo live
+pytest>=8.0

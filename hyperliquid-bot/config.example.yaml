@@ -1,0 +1,47 @@
+# ============ Copy-index Hyperliquid ============
+# Copie para config.yaml. Segredos no ficheiro .env (nunca aqui).
+mode: paper                 # paper = simulado com preços reais | live = dinheiro real
+paper_capital: 1000
+
+# Só para live:
+account_address: ${HL_ACCOUNT_ADDRESS}       # o endereço da tua conta Hyperliquid
+agent_private_key: ${HL_AGENT_PRIVATE_KEY}   # chave de uma API wallet (app.hyperliquid.xyz/API) — NÃO a tua chave principal
+
+selection:                  # quem seguir
+  top_n: 10
+  min_account_value: 50000  # só contas com pelo menos 50 000 $
+  min_month_roi: 0.05       # +5% nos últimos 30 dias
+  max_month_roi: 3.0        # exclui sortudos com +300%
+  min_month_volume: 1000000
+  require_positive_all_time: true
+  max_trader_leverage: 25
+  weighting: score          # score = melhores pesam mais | equal
+  reselect_hours: 12
+  include: []               # endereços que queres seguir sempre
+  exclude: []
+
+index:                      # como juntar as posições
+  copy_ratio: 1.0           # 0.5 = metade da alavancagem média deles
+  min_agree: 2              # só copia se ≥2 traders estiverem no mesmo sentido
+  min_exposure: 0.02
+  max_coin_leverage: 1.0    # nunca mais de 1x do capital numa só moeda
+  max_total_leverage: 3.0   # nunca mais de 3x no total
+  blocked_coins: []
+
+execution:
+  rebalance_seconds: 60
+  min_trade_usd: 12
+  rebalance_threshold: 0.15
+  slippage: 0.005
+  taker_fee: 0.00045
+  exchange_leverage: 5
+
+risk:
+  max_drawdown_pct: 15      # fecha tudo e pára se cair 15% desde o pico
+  max_daily_loss_usd: 100
+  kill_switch_file: data/STOP
+
+telegram:
+  enabled: false
+  token: ${TELEGRAM_TOKEN}
+  chat_id: ${TELEGRAM_CHAT_ID}

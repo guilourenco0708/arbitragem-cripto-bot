@@ -1,35 +1,22 @@
-# Arbitragem cripto
+# Bots cripto
 
-Dois projetos no mesmo repositório:
+| Pasta | O que é |
+|---|---|
+| [`hyperliquid-bot/`](hyperliquid-bot/) | **Copy-index Hyperliquid**: bot em Python que segue o consenso dos melhores traders da leaderboard da Hyperliquid (paper e live) |
+| [`web/index.html`](web/index.html) | **Dashboard do copy-index** no navegador: escolhe os traders, mostra o índice e simula a carteira em tempo real |
+| [`arbitragem-python/`](arbitragem-python/) | Bot antigo de arbitragem entre exchanges e triangular (ccxt) |
+| [`web/arbitragem.html`](web/arbitragem.html) | Radar antigo de arbitragem no navegador |
 
-| Pasta | O que é | Para quê |
-|---|---|---|
-| [`web/`](web/) | **Radar de arbitragem**: uma página HTML única que se liga em tempo real à Binance, OKX, Bybit, Kraken e Coinbase | Ver oportunidades e testar a estratégia com uma carteira **simulada**, sem instalar nada |
-| [`python/`](python/) | **ArbBot**: bot em Python (ccxt) para correr 24/7 num servidor, com Docker e systemd | Operar a sério (modo `live`) depois de a simulação dar bons resultados |
+Os dashboards ficam publicados em **https://guilourenco0708.github.io/arbitragem-cripto-bot/** quando o GitHub Pages está ativo. O radar de arbitragem fica no mesmo endereço, em `/arbitragem.html`.
 
-## Radar no navegador (`web/index.html`)
-
-Abre em **https://guilourenco0708.github.io/arbitragem-cripto-bot/**, ou descarrega o ficheiro e abre-o com duplo clique. Inclui:
-
-- escada de preços e matriz de todas as rotas compra × venda
-- arbitragem triangular na Binance, com os ciclos descobertos automaticamente
-- um bot que decide sozinho e explica cada decisão: confirmações seguidas, filtro de volatilidade e de dados suspeitos, aprendizagem por rota, gestão de inventário, perda máxima e pausas
-- perfis Prudente, Equilibrado e Agressivo, histórico e exportação para CSV
-
-A página só simula e só funciona enquanto estiver aberta.
-
-## Bot em Python (`python/`)
+## Começar
 
 ```bash
-cd python
+cd hyperliquid-bot
 pip install -r requirements.txt
 cp config.example.yaml config.yaml
-python main.py scan    # ver oportunidades
-python main.py run     # modo paper (simulado) por defeito
+python main.py index    # ver o que o bot faria agora
+python main.py run      # simulação
 ```
 
-Consulta [`python/README.md`](python/README.md) para Docker, systemd, modo live e segurança das chaves API.
-
-## Aviso
-
-A arbitragem simples é muito competitiva e as taxas comem a maior parte das diferenças de preço. Testa primeiro em simulação, usa chaves API **sem permissão de levantamento** e só arrisca dinheiro que possas perder. Isto não é aconselhamento financeiro.
+Para usar dinheiro real e conhecer os riscos, lê o [`hyperliquid-bot/README.md`](hyperliquid-bot/README.md). Isto não é aconselhamento financeiro.

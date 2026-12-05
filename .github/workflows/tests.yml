@@ -3,9 +3,12 @@ on: [push, pull_request]
 jobs:
   pytest:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        project: [hyperliquid-bot, arbitragem-python]
     defaults:
       run:
-        working-directory: python
+        working-directory: ${{ matrix.project }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
